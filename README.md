@@ -32,6 +32,51 @@ From a project's **Overview**, administrators can import UTF-8 CSV files up to 5
 
 Use **Primary survey** for titles and abstracts. Advance promising records to **Secondary survey** for retrieval and full-text eligibility. Open an article to attach PDFs up to 25 MB per file, view them in the browser, or download them. Uploading a PDF adds an attachment. Record the screening decision and retrieval status separately. The included full-text export bundles up to 100 MB of uncompressed full texts.
 
+## Deploy to the VPS
+
+GitHub Actions checks the Python and JavaScript files, verifies the seeded SQLite
+database, and tests sign-in and access to the original review. Successful runs
+on `main` deploy the verified Git commit to the `production` environment.
+
+The VPS needs Linux with systemd, Python 3.9 or later with `venv` and
+`hashlib.scrypt`, and `curl`. The installer uses a root SSH session to create
+the systemd unit and its unprivileged service account. To deploy manually from a
+checkout with the `vps` SSH alias and a verified host key, run:
+
+```sh
+bash deploy/check.sh
+bash deploy/push.sh vps
+```
+
+For automated deployment, configure these settings in the GitHub `production`
+environment:
+
+| Setting | Value |
+|---|---|
+| Variable `VPS_HOST` | VPS hostname or IPv4 address |
+| Variable `VPS_PORT` | SSH port, defaults to 22 |
+| Secret `VPS_SSH_KEY` | Dedicated deployment private key authorized for root on this VPS |
+| Secret `VPS_KNOWN_HOSTS` | Verified SSH host key entry for the configured host and port |
+
+Releases live under `/opt/review-manager/releases`. On the first deployment,
+the installer seeds `/var/lib/review-manager/review.sqlite3` from the committed
+review. Later releases reuse that database and its project files. If a release
+fails its startup check, the installer restores the previous application
+release. Back up the data directory separately.
+
+The default listener is VPS loopback on port 4174. Open it through SSH with
+`ssh -N -L 4174:127.0.0.1:4174 vps` and browse to
+`http://127.0.0.1:4174`. Create the first administrator interactively on the VPS:
+
+```sh
+runuser -u review-manager -- env REVIEW_DB=/var/lib/review-manager/review.sqlite3 \
+  /opt/review-manager/current/.venv/bin/python /opt/review-manager/current/server.py \
+  create-admin --name "Review Admin" --email "admin@example.org"
+```
+
+For an HTTPS reverse proxy with the systemd deployment, set `REVIEW_ORIGIN`
+in `/etc/review-manager.env` and restart `review-manager.service`.
+
 ## Deploy behind HTTPS
 
 Keep the SQLite data directory on a persistent local disk. Run the application under a dedicated service account with access to that directory. Set `REVIEW_DB` to an absolute path for the main database and copy the supplied `review.sqlite3` there before first start to retain the original review. Additional databases are created under the sibling `projects/` directory.
