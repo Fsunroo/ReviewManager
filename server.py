@@ -13,7 +13,7 @@ import uuid
 from pathlib import Path
 from contextvars import ContextVar, copy_context
 from http import HTTPStatus
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote
 import workspace as store
 from accounts import Accounts, RequestError
 from datetime import datetime
@@ -56,15 +56,48 @@ def read_fulltext(f, reader=False):
     local = local_fulltext(f.get('readerPath' if reader else 'path'))
     return local.read_bytes() if local else None
 
-def state():
+def import_summary(db):
+    row = db.execute("SELECT value FROM settings WHERE key='import_summary'").fetchone()
+    return json.loads(row[0]) if row else store.EMPTY_SUMMARY
+
+
+def overview():
+    from collections import Counter
+
     with connect() as db:
         db.execute('BEGIN')
-        summary=db.execute("SELECT value FROM settings WHERE key='import_summary'").fetchone()
-        source=json.loads(summary[0]) if summary else store.EMPTY_SUMMARY
+        source = import_summary(db)
+        records = [json.loads(row[0]) for row in db.execute('SELECT payload FROM articles ORDER BY id')]
+    years = Counter(str(a['data']['Year']) if a['data'].get('Year') is not None else 'Not available'
+                    for a in records
+                    if a['data']['Eligibility decision'] == 'Include'
+                    and not (a.get('screeningStage') == 'Secondary review'
+                             and a.get('secondaryReviewStatus') == 'Pending review'))
+    return {**source, 'articleCount': len(records), 'reviewFlow': review_flow(records),
+            'includedByYear': years}
+
+
+def review_history():
+    with connect() as db:
+        rows = db.execute("""SELECT article_id, timestamp, actor_email,
+                                    json_extract(previous, '$.data."Eligibility decision"') AS previous_decision,
+                                    json_extract(current, '$.data."Eligibility decision"') AS decision,
+                                    json_extract(current, '$.data."Decision rationale"') AS rationale,
+                                    json_extract(current, '$.notes') AS notes,
+                                    json_extract(previous, '$.publicationStatus') AS previous_workflow,
+                                    json_extract(current, '$.publicationStatus') AS workflow
+                             FROM history ORDER BY seq DESC""")
+        return [dict(row) for row in rows]
+
+
+def state(*, include_history=True):
+    with connect() as db:
+        db.execute('BEGIN')
+        source=import_summary(db)
         records=[]
         for row in db.execute('SELECT payload,revision FROM articles ORDER BY id'):
             a=json.loads(row['payload']); a['revision']=row['revision']; records.append(a)
-        history=[dict(r) for r in db.execute('SELECT * FROM history ORDER BY seq')]
+        history=[dict(r) for r in db.execute('SELECT * FROM history ORDER BY seq')] if include_history else []
         setting=db.execute("SELECT value FROM settings WHERE key='prisma'").fetchone()
         fulltexts={}
         for row in db.execute('SELECT article_id,metadata FROM fulltexts'):
@@ -93,7 +126,8 @@ def review_flow(records):
     primary_pending=len(primary)-len(primary_excluded)
     secondary=[a for a in records if a.get('screeningStage')=='Secondary review']
     pending=[a for a in secondary if a.get('secondaryReviewStatus')=='Pending review' or a['data']['Eligibility decision']=='Awaiting evidence']
-    resolved=[a for a in secondary if a not in pending]
+    pending_ids={a['id'] for a in pending}
+    resolved=[a for a in secondary if a['id'] not in pending_ids]
     not_retrieved=[a for a in secondary if a.get('retrievalStatus')=='Not retrieved']
     full_excluded=[a for a in resolved if a['data']['Eligibility decision']=='Exclude' and a.get('retrievalStatus')!='Not retrieved']
     included=[a for a in resolved if a['data']['Eligibility decision']=='Include']
@@ -258,8 +292,12 @@ class Handler(Accounts):
     def do_GET(self):
         path=self.path
         try:
+            if path=='/api/overview':
+                return self.json(200, overview())
+            if path=='/api/history':
+                return self.json(200, review_history())
             if path=='/api/state':
-                snapshot=state()
+                snapshot=state(include_history=parse_qs(self.query).get('include_history') != ['0'])
                 for article in snapshot['articles']:
                     for fulltext in article['fulltexts']:
                         for key in ('path','readerPath','stored'):
@@ -356,7 +394,17 @@ class Handler(Accounts):
             if path in ('/','/index.html','/app.js','/workspace.js','/style.css'):
                 name='index.html' if path=='/' else path[1:]
                 content_type={'html':'text/html; charset=utf-8','js':'text/javascript; charset=utf-8','css':'text/css; charset=utf-8'}[name.split('.')[-1]]
-                return self.send(200,(ROOT/'dist'/name).read_bytes(),content_type)
+                data=(ROOT/'dist'/name).read_bytes()
+                if name != 'index.html':
+                    etag='"'+hashlib.sha256(data).hexdigest()+'"'
+                    self.headers_out=[(key,value) for key,value in self.headers_out if key!='Cache-Control']
+                    self.headers_out.extend([('Cache-Control','public, no-cache'),('ETag','W/'+etag)])
+                    tags=self.environ.get('HTTP_IF_NONE_MATCH','').split(',')
+                    if any(tag.strip().removeprefix('W/') in ('*',etag) for tag in tags):
+                        self.send(304,b'',content_type)
+                        self.response_headers=[]
+                        return
+                return self.send(200,data,content_type)
             return self.json(404,{'error':'Not found'})
         except Exception as e:
             print(type(e).__name__,str(e)[:500]);self.json(500,{'error':'The operation failed. Please retry.'})

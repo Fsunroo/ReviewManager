@@ -1,3 +1,5 @@
 review.fsunroo.ir {
-    reverse_proxy 127.0.0.1:4174
+	@compress path / /index.html /style.css /app.js /workspace.js /p/*/api/state /p/*/api/history
+	encode @compress zstd gzip
+	reverse_proxy 127.0.0.1:4174
 }
