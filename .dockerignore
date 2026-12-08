@@ -1,0 +1,8 @@
+**
+!Dockerfile
+!requirements.txt
+!*.py
+!dist/
+!dist/**
+!citations/
+!citations/registry.json

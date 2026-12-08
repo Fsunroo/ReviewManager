@@ -3,15 +3,15 @@ set -euo pipefail
 
 commit=${1:?Expected the Git commit SHA}
 [[ "$commit" =~ ^[0-9a-f]{40}$ && $EUID -eq 0 ]] || exit 2
-for program in python3 systemctl curl flock runuser; do
-  command -v "$program" >/dev/null
-done
+docker compose version >/dev/null
 
 source_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 app=/opt/review-manager
 data=/var/lib/review-manager
-service=review-manager.service
-install -d -m 0755 "$app" "$app/releases"
+legacy_service=review-manager.service
+image=review-manager:$commit
+
+install -d -m 0755 "$app" "$app/docker-releases"
 exec 9>"$app/deploy.lock"
 flock 9
 
@@ -24,58 +24,59 @@ if [[ ! -e "$data/review.sqlite3" ]]; then
   mv -T -- "$data/.review.sqlite3.new" "$data/review.sqlite3"
 fi
 
-release=$(mktemp -d "$app/releases/$commit.XXXXXX")
-previous=$(readlink "$app/current" || true)
-switched=0
+release=$(mktemp -d "$app/docker-releases/$commit.XXXXXX")
+previous=$(readlink "$app/docker-current" || true)
+legacy_running=0
+compose_started=0
 
-activate() {
-  ln -s -- "$1" "$release/.current"
-  mv -Tf -- "$release/.current" "$app/current"
+compose() {
+  local directory=$1
+  shift
+  docker compose --project-name review-manager --env-file "$directory/production.env" \
+    -f "$directory/compose.yaml" "$@"
 }
 
 rollback() {
-  result=$?
+  local result=$?
   if (( result == 0 )); then
     return
   fi
   set +e
-  if (( switched )); then
-    journalctl -u "$service" -n 25 --no-pager >&2
+  if (( compose_started )); then
+    compose "$release" logs --tail 30 >&2
     if [[ -n "$previous" ]]; then
-      activate "$previous" && systemctl restart "$service"
+      compose "$previous" up -d --wait --wait-timeout 35 --no-build
     else
-      systemctl stop "$service"
-      rm -f -- "$app/current"
+      compose "$release" down
     fi
   fi
-  if [[ "$(readlink "$app/current" || true)" != "$release" ]]; then
-    rm -rf -- "$release"
+  if (( legacy_running )); then
+    systemctl enable --now "$legacy_service"
   fi
+  rm -rf -- "$release"
   exit "$result"
 }
 trap rollback EXIT
 
-cp -a -- "$source_dir/." "$release/"
-rm -- "$release/review.sqlite3"
-chown -R review-manager:review-manager "$release"
-runuser -u review-manager -- python3 -m venv "$release/.venv"
-runuser -u review-manager -- "$release/.venv/bin/python" -m pip install --no-cache-dir -r "$release/requirements.txt"
-chown -R root:root "$release"
-chmod 0755 "$release"
+install -m 0644 "$source_dir/compose.yaml" "$release/compose.yaml"
+printf 'REVIEW_IMAGE=%s\nREVIEW_UID=%s\nREVIEW_GID=%s\n' \
+  "$image" "$(id -u review-manager)" "$(id -g review-manager)" >"$release/production.env"
 
-install -m 0644 "$source_dir/deploy/review-manager.service" "/etc/systemd/system/$service"
-systemctl daemon-reload
-activate "$release"
-switched=1
-systemctl restart "$service"
-for attempt in {1..20}; do
-  if systemctl is-active --quiet "$service" &&
-     curl --fail --silent --max-time 2 http://127.0.0.1:4174/ >/dev/null; then
-    systemctl enable "$service"
-    printf 'Deployed %s on port 4174\n' "$commit"
-    exit 0
-  fi
-  sleep 1
-done
-printf 'ReviewManager did not become healthy.\n' >&2
-exit 1
+docker build --tag "$image" "$source_dir"
+if systemctl is-active --quiet "$legacy_service"; then
+  legacy_running=1
+  systemctl stop "$legacy_service"
+  install -d -m 0700 "$app/backups"
+  backup=$(mktemp -d "$app/backups/pre-docker.XXXXXX")
+  cp -a -- "$data/." "$backup/"
+  printf 'Saved the pre-Docker data backup to %s\n' "$backup"
+fi
+
+compose_started=1
+compose "$release" up -d --wait --wait-timeout 35 --no-build
+if (( legacy_running )); then
+  systemctl disable "$legacy_service"
+fi
+ln -s -- "$release" "$release/.current"
+mv -Tf -- "$release/.current" "$app/docker-current"
+printf 'Deployed %s on port 4174\n' "$commit"

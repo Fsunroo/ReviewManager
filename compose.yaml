@@ -1,0 +1,27 @@
+services:
+  app:
+    image: ${REVIEW_IMAGE:?Set REVIEW_IMAGE to the built ReviewManager image}
+    user: "${REVIEW_UID:?Set REVIEW_UID}:${REVIEW_GID:?Set REVIEW_GID}"
+    network_mode: host
+    environment:
+      REVIEW_DB: /data/review.sqlite3
+      REVIEW_ORIGIN: "${REVIEW_ORIGIN:-https://review.fsunroo.ir}"
+    volumes:
+      - type: bind
+        source: /var/lib/review-manager
+        target: /data
+        bind:
+          create_host_path: false
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:4174/', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped

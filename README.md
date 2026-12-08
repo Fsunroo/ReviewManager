@@ -34,14 +34,14 @@ Use **Primary survey** for titles and abstracts. Advance promising records to **
 
 ## Deploy to the VPS
 
-GitHub Actions checks the Python and JavaScript files, verifies the seeded SQLite
-database, and tests sign-in and access to the original review. Successful runs
-on `main` deploy the verified Git commit to the `production` environment.
+GitHub Actions runs the dashboard smoke checks and builds the Docker image.
+Successful runs on `main` deploy the verified Git commit to the `production`
+environment.
 
-The VPS needs Linux with systemd, Python 3.9 or later with `venv` and
-`hashlib.scrypt`, and `curl`. The installer uses a root SSH session to create
-the systemd unit and its unprivileged service account. To deploy manually from a
-checkout with the `vps` SSH alias and a verified host key, run:
+The VPS needs Linux with systemd, Docker Engine, and Docker Compose v2. The
+installer uses a root SSH session and runs the container with the numeric ID of
+the unprivileged `review-manager` account. To deploy manually from a checkout
+with the `vps` SSH alias and a verified host key, run:
 
 ```sh
 bash deploy/check.sh
@@ -58,45 +58,27 @@ environment:
 | Secret `VPS_SSH_KEY` | Dedicated deployment private key authorized for root on this VPS |
 | Secret `VPS_KNOWN_HOSTS` | Verified SSH host key entry for the configured host and port |
 
-Releases live under `/opt/review-manager/releases`. On the first deployment,
-the installer seeds `/var/lib/review-manager/review.sqlite3` from the committed
-review. Later releases reuse that database and its project files. If a release
-fails its startup check, the installer restores the previous application
-release. Back up the data directory separately.
+Point `review.fsunroo.ir` at the VPS, allow inbound TCP ports 80 and 443, and
+load [deploy/Caddyfile](deploy/Caddyfile) into the host Caddy service. Caddy
+terminates HTTPS and forwards requests to Waitress on `127.0.0.1:4174`. Docker
+uses host networking to keep the application on loopback and preserve
+Waitress's local reverse proxy configuration.
 
-The default listener is VPS loopback on port 4174. Open it through SSH with
-`ssh -N -L 4174:127.0.0.1:4174 vps` and browse to
-`http://127.0.0.1:4174`. Create the first administrator interactively on the VPS:
+The installer mounts `/var/lib/review-manager` as the container's data directory
+and seeds the committed SQLite snapshot only if the main database is absent.
+When migrating the systemd service, it creates a stopped-service backup under
+`/opt/review-manager/backups`. It restores the previous application release if
+the replacement fails to become healthy. Back up the data directory separately
+before upgrades. It holds accounts, reviews, project databases, and uploads.
 
-```sh
-runuser -u review-manager -- env REVIEW_DB=/var/lib/review-manager/review.sqlite3 \
-  /opt/review-manager/current/.venv/bin/python /opt/review-manager/current/server.py \
-  create-admin --name "Review Admin" --email "admin@example.org"
-```
-
-For an HTTPS reverse proxy with the systemd deployment, set `REVIEW_ORIGIN`
-in `/etc/review-manager.env` and restart `review-manager.service`.
-
-## Deploy behind HTTPS
-
-Keep the SQLite data directory on a persistent local disk. Run the application under a dedicated service account with access to that directory. Set `REVIEW_DB` to an absolute path for the main database and copy the supplied `review.sqlite3` there before first start to retain the original review. Additional databases are created under the sibling `projects/` directory.
-
-For an HTTPS origin the launcher runs Waitress on the loopback interface. Point the site's reverse proxy at that listener. Example environment and Caddy configuration:
+To inspect the deployment or bootstrap an administrator on a new VPS, run:
 
 ```sh
-export REVIEW_DB=/var/lib/review-dashboard/review.sqlite3
-export REVIEW_ORIGIN=https://reviews.example.org
-export REVIEW_PORT=4174
-python server.py
+cd /opt/review-manager/docker-current
+docker compose --env-file production.env -p review-manager ps
+docker compose --env-file production.env -p review-manager exec app \
+  python server.py create-admin --name "Review Admin" --email "admin@example.org"
 ```
-
-```caddyfile
-reviews.example.org {
-    reverse_proxy 127.0.0.1:4174
-}
-```
-
-Set `REVIEW_ORIGIN` to the exact public HTTPS origin. Use a single application process with persistent storage and supervise it with the host's service manager. Keep the loopback listener private. Before an upgrade or migration, stop the service and back up the full data directory. With the service running, use SQLite's backup API for each database. Include any legacy `fulltexts/` folder shipped alongside the app in its backups.
 
 ## Original review provenance
 
