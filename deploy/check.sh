@@ -7,5 +7,5 @@ for script in deploy/*.sh; do
 done
 node --check dist/app.js
 node --check dist/workspace.js
-python3 -m compileall -q ./*.py deploy/smoke.py
+python3 -m compileall -q ./*.py deploy/*.py
 python3 deploy/smoke.py

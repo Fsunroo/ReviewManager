@@ -20,8 +20,15 @@ if ! id review-manager >/dev/null 2>&1; then
 fi
 install -d -m 0750 -o review-manager -g review-manager "$data"
 if [[ ! -e "$data/review.sqlite3" ]]; then
-  install -m 0600 -o review-manager -g review-manager "$source_dir/review.sqlite3" "$data/.review.sqlite3.new"
-  mv -T -- "$data/.review.sqlite3.new" "$data/review.sqlite3"
+  if [[ -e /etc/review-manager/s3-backup.ini ]]; then
+    python3 "$source_dir/deploy/backup.py" restore --data "$data"
+  elif [[ -z "$(find "$data" -mindepth 1 -maxdepth 1 -print -quit)" ]]; then
+    install -m 0600 -o review-manager -g review-manager "$source_dir/review.sqlite3" "$data/.review.sqlite3.new"
+    mv -T -- "$data/.review.sqlite3.new" "$data/review.sqlite3"
+  else
+    printf 'The data directory is not empty and the main database is missing. Restore the complete backup before deploying.\n' >&2
+    exit 1
+  fi
 fi
 
 release=$(mktemp -d "$app/docker-releases/$commit.XXXXXX")

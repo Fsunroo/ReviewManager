@@ -1,0 +1,11 @@
+[Unit]
+Description=Back up ReviewManager SQLite data to S3
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/flock -w 300 /opt/review-manager/deploy.lock /usr/bin/python3 /opt/review-manager/backup/backup.py backup
+UMask=0077
+PrivateTmp=yes
+NoNewPrivileges=yes
