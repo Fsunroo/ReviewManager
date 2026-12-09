@@ -5,7 +5,7 @@ services:
     network_mode: host
     environment:
       REVIEW_DB: /data/review.sqlite3
-      REVIEW_ORIGIN: "${REVIEW_ORIGIN:-https://review.fsunroo.ir}"
+      REVIEW_ORIGIN: "${REVIEW_ORIGIN:-https://review.synara.ir}"
     volumes:
       - type: bind
         source: /var/lib/review-manager
