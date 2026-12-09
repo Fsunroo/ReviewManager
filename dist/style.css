@@ -24,6 +24,214 @@
 .workspace-entry { padding: 12px 0; border-top: 1px solid #d5deeb; }
 .workspace-entry summary { cursor: pointer; margin-bottom: 8px; overflow-wrap: anywhere; }
 .workspace-entry p { margin: 4px 0; }
+
+.workspace-gate:has(> .login-layout) {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+.login-layout {
+  --login-ink: #143937;
+  --login-muted: #4c6661;
+  --login-accent: #12655c;
+  --login-serif: Georgia, "Times New Roman", serif;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  min-height: 100vh;
+  min-height: 100svh;
+  color: var(--login-ink);
+  background: #f7f9f6;
+}
+
+.login-intro {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  align-items: center;
+  gap: 48px;
+  overflow: hidden;
+  padding: clamp(32px, 5vh, 60px) clamp(36px, 5.25vw, 110px);
+  background: linear-gradient(145deg, #e6f1e8, #d6e9e1 60%, #c7e1d8);
+}
+
+.login-intro::before {
+  position: absolute;
+  z-index: -1;
+  right: -15%;
+  bottom: -34%;
+  width: min(40vw, 680px);
+  aspect-ratio: 1;
+  border: 1px solid #12655c33;
+  border-radius: 50%;
+  box-shadow: 0 0 0 36px #12655c0d, 0 0 0 74px #12655c08;
+  content: "";
+}
+
+.login-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -.025em;
+}
+
+.login-mark {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 15px 6px;
+  background: var(--login-accent);
+  color: white;
+  font: italic 700 27px/1 var(--login-serif);
+}
+
+.login-intro-copy {
+  padding-bottom: 42px;
+}
+
+.login-kicker {
+  margin: 0 0 16px;
+  color: var(--login-accent);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+}
+
+.login-headline,
+.login-content h1 {
+  font-family: var(--login-serif);
+  font-weight: 400;
+  letter-spacing: -.045em;
+}
+
+.login-headline {
+  margin: 0;
+  font-size: clamp(44px, 5.7vw, 104px);
+  line-height: 1.04;
+}
+
+.login-description {
+  margin: 18px 0 0;
+  color: var(--login-muted);
+  line-height: 1.6;
+}
+
+.login-intro .login-description {
+  max-width: 33ch;
+  font-size: clamp(16px, 1.5vw, 22px);
+}
+
+.login-access {
+  display: grid;
+  place-items: center;
+  padding: 52px clamp(36px, 5vw, 100px);
+}
+
+.login-content {
+  width: min(100%, 410px);
+}
+
+.login-content h1 {
+  margin: 0;
+  font-size: clamp(42px, 4vw, 62px);
+  line-height: 1.05;
+}
+
+.login-content .workspace-form {
+  margin-top: 28px;
+  gap: 0;
+}
+
+.login-content label {
+  gap: 8px;
+  margin-bottom: 18px;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.login-content input {
+  min-height: 50px;
+  padding: 12px 14px;
+  border: 1px solid #8da49b;
+  border-radius: 9px;
+  color: var(--login-ink);
+  font-size: 16px;
+  font-weight: 400;
+}
+
+.login-content button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 50px;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--login-accent);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.login-content button:hover:enabled {
+  background: #0c5048;
+}
+
+.login-content button span {
+  font-size: 20px;
+}
+
+.login-content :is(input, button):focus-visible {
+  outline-color: var(--login-accent);
+}
+
+.login-content .form-error {
+  margin: 0;
+}
+
+.login-content .form-error:not(:empty) {
+  margin-top: 10px;
+}
+
+.login-help {
+  margin: 24px 0 0;
+  padding-top: 18px;
+  border-top: 1px solid #cbd9d1;
+  color: var(--login-muted);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+@media (max-width: 760px) {
+  .login-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+
+  .login-intro {
+    grid-template-rows: auto;
+    padding: 20px 24px;
+  }
+
+  .login-intro::before {
+    right: -20px;
+    bottom: -100px;
+    width: 170px;
+  }
+
+  .login-intro-copy {
+    display: none;
+  }
+
+  .login-access {
+    padding: 36px 24px;
+  }
+}
 .project-select { width: 100%; margin-top: 8px; }
 .fulltext-upload { margin-top: 12px; }
 .fulltext-upload input { width: 100%; }

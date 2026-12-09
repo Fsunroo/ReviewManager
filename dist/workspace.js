@@ -53,9 +53,28 @@ function bind(id, submit) {
 }
 
 function signIn() {
-  show(`<section class="panel"><h1>Review workspace</h1>${form('login-form',
+  const credentials = form('login-form',
     field('Email', 'email', '', 'email', 'required autocomplete="username"') +
-    field('Password', 'password', '', 'password', 'required autocomplete="current-password"'), 'Sign in')}</section>`);
+    field('Password', 'password', '', 'password', 'required autocomplete="current-password"'),
+    'Sign in <span aria-hidden="true">→</span>');
+  show(`<div class="login-layout">
+    <div class="login-intro">
+      <div class="login-brand"><span class="login-mark" aria-hidden="true">S</span> Scoping review</div>
+      <div class="login-intro-copy">
+        <p class="login-kicker">Research workspace</p>
+        <p class="login-headline">Review evidence<br>together.</p>
+        <p class="login-description">Screen articles, track decisions, and collaborate with your review team in one place.</p>
+      </div>
+    </div>
+    <section class="login-access" aria-labelledby="login-title">
+      <div class="login-content">
+        <h1 id="login-title">Sign in</h1>
+        <p class="login-description">Use the email and password provided by your workspace administrator.</p>
+        ${credentials}
+        <p class="login-help">Need an account or a password reset? Contact your workspace administrator.</p>
+      </div>
+    </section>
+  </div>`);
   bind('login-form', async data => {
     await request('/api/login', data);
     location.reload();
